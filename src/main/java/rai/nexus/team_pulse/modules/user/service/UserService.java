@@ -80,6 +80,17 @@ public class UserService {
         return responseDto(user);
     }
 
+    @Transactional(readOnly = true)
+    public UserResponseDto getByEmail(String email) {
+        log.debug("Retrieving user with email {}...", email);
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        log.info("Retrieved user with email {} successfully", email);
+
+        return responseDto(user);
+    }
+
     @Transactional
     public UserResponseDto update(UUID id, UpdateUserRequestDto dto) {
         User user = userRepository.findById(id)

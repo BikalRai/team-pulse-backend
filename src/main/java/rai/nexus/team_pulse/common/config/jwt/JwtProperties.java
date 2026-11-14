@@ -23,4 +23,10 @@ public class JwtProperties {
 
     @NotNull
     private Duration refreshTokenExpiration;
+
+    @NotBlank
+    private String encryptionSecret;
+
+    @NotBlank
+    private String encryptionAlgorithm;
 }

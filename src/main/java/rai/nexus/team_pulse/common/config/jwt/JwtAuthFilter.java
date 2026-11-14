@@ -6,6 +6,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -26,28 +27,34 @@ import java.io.IOException;
 public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
-    private  final SecurityUserService userDetailsService;
+    private final SecurityUserService userDetailsService;
+    private final CookieEncryptionUtil cookieEncryptionUtil;
 
     @Override
     protected void doFilterInternal(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            FilterChain filterChain) throws ServletException, IOException {
+            @NotNull HttpServletRequest request,
+            @NotNull HttpServletResponse response,
+            @NotNull FilterChain filterChain
+    ) throws ServletException, IOException {
 
-        Cookie cookie = WebUtils.getCookie(request, "access_token");
-        if(cookie == null){
+        if(request.getRequestURI().endsWith("/api/v1/auth")) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        String token = cookie.getValue();
+        final String encryptedToken = extractCookie(request, "access_token");
+
+        if (encryptedToken == null) {
+            filterChain.doFilter(request, response);
+            return;
+        }
 
         try {
-            String email = jwtService.extractSubject(token);
-            if(email != null && jwtService.isAccessToken(token) && SecurityContextHolder.getContext().getAuthentication() == null) {
+            String email = jwtService.extractSubject(encryptedToken);
+            if (email != null && jwtService.isAccessToken(encryptedToken) && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails userDetails = userDetailsService.loadUserByUsername(email);
 
-                if(userDetails.isEnabled() && jwtService.isTokenValid(token, userDetails) && userDetails.isAccountNonLocked()) {
+                if (userDetails.isEnabled() && jwtService.isTokenValid(encryptedToken, userDetails) && userDetails.isAccountNonLocked()) {
                     var authToken = new UsernamePasswordAuthenticationToken(
                             userDetails,
                             null,
@@ -59,8 +66,26 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             }
         } catch (JwtException | IllegalArgumentException | UsernameNotFoundException e) {
             log.debug("JWT authentication skipped: {}", e.getMessage());
+        } catch (Exception e) {
+            log.warn("JWT authentication failed: {}", e.getMessage());
+            SecurityContextHolder.clearContext();
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private String extractCookie(
+            HttpServletRequest request,
+            String name
+    ) {
+        if (request.getCookies() != null) {
+            for (Cookie cookie : request.getCookies()) {
+                if (cookie.getName().equals(name)) {
+                    return cookie.getValue();
+                }
+            }
+        }
+
+        return null;
     }
 }

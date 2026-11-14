@@ -43,7 +43,7 @@ public class JwtService {
 
     public String generateAccessToken(SecurityUser user) {
 
-        Map<String,Object> extraClaims = Map.of("role", "role");
+        Map<String,Object> extraClaims = Map.of("role", user.getAuthorities());
 
         return buildToken(user, TYPE_ACCESS, props.getAccessTokenExpiration(), extraClaims);
     }
