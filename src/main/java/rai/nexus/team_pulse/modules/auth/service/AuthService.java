@@ -19,7 +19,6 @@ import rai.nexus.team_pulse.modules.auth.dto.LoginRequestDto;
 import rai.nexus.team_pulse.modules.auth.dto.LoginResponseDto;
 import rai.nexus.team_pulse.modules.user.entity.User;
 import rai.nexus.team_pulse.modules.user.repository.UserRepository;
-import rai.nexus.team_pulse.modules.user.service.UserService;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -35,7 +34,6 @@ public class AuthService {
 
     private final UserRepository userRepository;
     private final JwtService jwtService;
-    private final UserService userService;
     private final CookieEncryptionUtil cookieEncryptionUtil;
     private final AuthenticationManager authenticationManager;
 
@@ -87,6 +85,8 @@ public class AuthService {
         setCookieHeader(accessCookie.toString(), response);
 
         response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
+
+        log.info("User authenticated successfully");
 
         return new LoginResponseDto(
                 user.getId(),

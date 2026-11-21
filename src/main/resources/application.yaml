@@ -38,3 +38,6 @@ app:
       refresh-token-expiration: ${JWT_REFRESH_EXPIRATION}
       encryption-secret: ${JWT_ENCRYPTION_SECRET}
       encryption-algorithm: ${JWT_ENCRYPTION_ALGORITHM}
+    admin:
+      email: ${SYSTEM_ADMIN_EMAIL}
+      password: ${SYSTEM_ADMIN_PASSWORD}

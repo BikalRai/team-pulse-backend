@@ -16,7 +16,6 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
-import org.springframework.web.util.WebUtils;
 import rai.nexus.team_pulse.common.service.user.SecurityUserService;
 
 import java.io.IOException;
@@ -49,9 +48,20 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             return;
         }
 
+        // decrypt the cookie
+        final String token;
+
         try {
-            String email = jwtService.extractSubject(encryptedToken);
-            if (email != null && jwtService.isAccessToken(encryptedToken) && SecurityContextHolder.getContext().getAuthentication() == null) {
+            token = cookieEncryptionUtil.decryptToken(encryptedToken);
+        } catch (Exception e) {
+            log.debug("Skipping authentication - could not decrypt access token: {}", e.getMessage());
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        try {
+            String email = jwtService.extractSubject(token);
+            if (email != null && jwtService.isAccessToken(token) && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails userDetails = userDetailsService.loadUserByUsername(email);
 
                 if (userDetails.isEnabled() && jwtService.isTokenValid(encryptedToken, userDetails) && userDetails.isAccountNonLocked()) {
