@@ -6,11 +6,11 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
 import rai.nexus.team_pulse.common.config.response.ApiResponse;
+import rai.nexus.team_pulse.common.service.user.SecurityUser;
+import rai.nexus.team_pulse.modules.auth.dto.LoggedInUserResponse;
 import rai.nexus.team_pulse.modules.auth.dto.LoginRequestDto;
 import rai.nexus.team_pulse.modules.auth.dto.LoginResponseDto;
 import rai.nexus.team_pulse.modules.auth.service.AuthService;
@@ -39,4 +39,36 @@ public class AuthController {
               )
       );
     };
+
+    @PostMapping("/refresh-token")
+    public ResponseEntity<ApiResponse<Void>> refreshToken (
+            @CookieValue(name = "refresh_token", required = false) String refreshToken,
+            HttpServletResponse response,
+            HttpServletRequest request
+    ) {
+
+        authService.refreshToken(refreshToken, response);
+
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        "Token refreshed successfully",
+                        null,
+                        request
+                )
+        );
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<ApiResponse<LoggedInUserResponse>> getLoggedInUser (
+            @AuthenticationPrincipal SecurityUser user,
+            HttpServletRequest request
+    ) {
+        return ResponseEntity.ok(
+                ApiResponse.success(
+                        "Logged in user retrieved successfully",
+                        authService.getLoggedInUser(user),
+                        request
+                )
+        );
+    }
 }

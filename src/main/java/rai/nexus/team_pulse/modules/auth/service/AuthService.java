@@ -1,5 +1,6 @@
 package rai.nexus.team_pulse.modules.auth.service;
 
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,11 +13,15 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import rai.nexus.team_pulse.common.config.exception.ResourceNotFoundException;
+import rai.nexus.team_pulse.common.config.exception.UnauthorizedException;
 import rai.nexus.team_pulse.common.config.jwt.CookieEncryptionUtil;
 import rai.nexus.team_pulse.common.config.jwt.JwtService;
 import rai.nexus.team_pulse.common.service.user.SecurityUser;
+import rai.nexus.team_pulse.modules.auth.dto.LoggedInUserResponse;
 import rai.nexus.team_pulse.modules.auth.dto.LoginRequestDto;
 import rai.nexus.team_pulse.modules.auth.dto.LoginResponseDto;
+import rai.nexus.team_pulse.modules.auth.entity.RefreshToken;
+import rai.nexus.team_pulse.modules.auth.repository.RefreshTokenRepository;
 import rai.nexus.team_pulse.modules.user.entity.User;
 import rai.nexus.team_pulse.modules.user.repository.UserRepository;
 
@@ -32,10 +37,13 @@ import java.util.HexFormat;
 @Service
 public class AuthService {
 
+    private static final String INVALID_REFRESH = "Invalid refresh token";
+
     private final UserRepository userRepository;
     private final JwtService jwtService;
     private final CookieEncryptionUtil cookieEncryptionUtil;
     private final AuthenticationManager authenticationManager;
+    private final RefreshTokenRepository refreshTokenRepository;
 
     @Transactional
     public LoginResponseDto authenticate(
@@ -80,7 +88,13 @@ public class AuthService {
 
         // attach token to cookies
         ResponseCookie accessCookie = createCookie(accessToken, "access_token", "/");
-        ResponseCookie refreshCookie = createCookie(refreshToken, "refresh_token", "/api/v1/auth/refresh");
+        ResponseCookie refreshCookie = createCookie(refreshToken, "refresh_token", "/api/v1/auth/refresh-token");
+
+        // set the expiry date of the refresh token
+        Instant expiry = jwtService.extractExpiration(refreshToken);
+
+        // save the hashed refresh token in the DB
+        refreshTokenRepository.save(new RefreshToken(user, hashToken(refreshToken), expiry));
 
         setCookieHeader(accessCookie.toString(), response);
 
@@ -94,7 +108,83 @@ public class AuthService {
                 user.getRole(),
                 user.getIsActive()
         );
+    }
 
+    @Transactional
+    public void refreshToken(String refreshToken, HttpServletResponse response) {
+        // check if the refresh token is null or blank
+        if(refreshToken == null || refreshToken.isBlank()) {
+            throw new UnauthorizedException(INVALID_REFRESH);
+        }
+
+        String decryptedRefreshToken;
+
+        try {
+            decryptedRefreshToken = cookieEncryptionUtil.decryptToken(refreshToken);
+        } catch (Exception e) {
+            log.warn("Failed to decrypt refresh token: {}", e.getMessage());
+            throw new UnauthorizedException(INVALID_REFRESH);
+        }
+
+        // check for signature, expiry and token type
+        try {
+            if(!jwtService.isRefreshToken(decryptedRefreshToken)) {
+                throw new UnauthorizedException(INVALID_REFRESH);
+            }
+        } catch (JwtException | IllegalArgumentException e) {
+            throw new UnauthorizedException(INVALID_REFRESH);
+        }
+
+        // check if token exists in DB, is not revoked, not expired
+        RefreshToken storedRefreshToken = refreshTokenRepository.findByTokenHashed(hashToken(decryptedRefreshToken))
+                .orElseThrow(() -> new UnauthorizedException(INVALID_REFRESH));
+
+        if(storedRefreshToken.getRevoked() || storedRefreshToken.getExpiresAt().isBefore(Instant.now())) {
+            throw new UnauthorizedException(INVALID_REFRESH);
+        }
+
+        // still allow user in
+        User user = storedRefreshToken.getUser();
+        SecurityUser securedUser = SecurityUser.from(user);
+
+        if(!securedUser.isEnabled() || !securedUser.isAccountNonLocked()) {
+            throw new UnauthorizedException(INVALID_REFRESH);
+        }
+
+        // rotate, retire the old token, issue a new pair
+        storedRefreshToken.setRevoked(true);
+
+        // generate tokens
+        log.debug("Generating secure access and refresh token pairs...");
+        String newAccessToken = jwtService.generateAccessToken(securedUser);
+        String newRefreshToken = jwtService.generateRefreshToken(securedUser);
+
+        ResponseCookie accessCookie = createCookie(newAccessToken, "access_token", "/");
+        ResponseCookie refreshCookie = createCookie(newRefreshToken, "refresh_token", "/api/v1/auth/refresh-token");
+
+        Instant expiry = jwtService.extractExpiration(newRefreshToken);
+
+        refreshTokenRepository.save(new RefreshToken(user, hashToken(newRefreshToken), expiry));
+
+        setCookieHeader(accessCookie.toString(), response);
+
+        response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
+    }
+
+    @Transactional(readOnly = true)
+    public LoggedInUserResponse getLoggedInUser(
+            SecurityUser user
+    ) {
+        User existingUser = userRepository.findByEmail(user.getUsername())
+                .orElseThrow(() -> new UnauthorizedException("User not found"));
+
+        return new LoggedInUserResponse(
+                existingUser.getId(),
+                existingUser.getEmail(),
+                existingUser.getRole(),
+                existingUser.getIsActive(),
+                existingUser.getCreatedAt()
+        );
     }
 
     private String hashToken(String token) {

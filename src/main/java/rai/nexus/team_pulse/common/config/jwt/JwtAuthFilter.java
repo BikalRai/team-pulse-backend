@@ -64,7 +64,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             if (email != null && jwtService.isAccessToken(token) && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails userDetails = userDetailsService.loadUserByUsername(email);
 
-                if (userDetails.isEnabled() && jwtService.isTokenValid(encryptedToken, userDetails) && userDetails.isAccountNonLocked()) {
+                if (userDetails.isEnabled() && jwtService.isTokenValid(token, userDetails) && userDetails.isAccountNonLocked()) {
                     var authToken = new UsernamePasswordAuthenticationToken(
                             userDetails,
                             null,
