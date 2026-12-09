@@ -3,13 +3,12 @@ package rai.nexus.team_pulse.common.service.user;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
-import java.util.Random;
 
 @Service
 public class PasswordGeneratorService {
 
     private static final String UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    private static final String LOWER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".toLowerCase();
+    private static final String LOWER = "abcdefghijklmnopqrstuvwxyz".toLowerCase();
     private static final String NUMBERS = "0123456789";
     private static final String SPECIALS = "!@#$%^&*()_+-=";
     private static final String ALL_CHARS = UPPER + LOWER + NUMBERS + SPECIALS;

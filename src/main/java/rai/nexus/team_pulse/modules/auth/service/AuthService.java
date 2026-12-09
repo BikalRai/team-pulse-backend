@@ -12,15 +12,18 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import rai.nexus.team_pulse.common.config.exception.ResourceNotFoundException;
+import rai.nexus.team_pulse.common.config.exception.BadRequestException;
 import rai.nexus.team_pulse.common.config.exception.UnauthorizedException;
 import rai.nexus.team_pulse.common.config.jwt.CookieEncryptionUtil;
 import rai.nexus.team_pulse.common.config.jwt.JwtService;
 import rai.nexus.team_pulse.common.service.user.SecurityUser;
+import rai.nexus.team_pulse.common.service.user.TokenGenerator;
 import rai.nexus.team_pulse.modules.auth.dto.LoggedInUserResponse;
 import rai.nexus.team_pulse.modules.auth.dto.LoginRequestDto;
 import rai.nexus.team_pulse.modules.auth.dto.LoginResponseDto;
+import rai.nexus.team_pulse.modules.auth.entity.PasswordResetToken;
 import rai.nexus.team_pulse.modules.auth.entity.RefreshToken;
+import rai.nexus.team_pulse.modules.auth.repository.PasswordResetTokenRepository;
 import rai.nexus.team_pulse.modules.auth.repository.RefreshTokenRepository;
 import rai.nexus.team_pulse.modules.user.entity.User;
 import rai.nexus.team_pulse.modules.user.repository.UserRepository;
@@ -28,9 +31,14 @@ import rai.nexus.team_pulse.modules.user.repository.UserRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
 @Slf4j
@@ -44,6 +52,7 @@ public class AuthService {
     private final CookieEncryptionUtil cookieEncryptionUtil;
     private final AuthenticationManager authenticationManager;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final PasswordResetTokenRepository passwordResetTokenRepository;
 
     @Transactional
     public LoginResponseDto authenticate(
@@ -53,14 +62,7 @@ public class AuthService {
 
         // check if user exists
         User user = userRepository.findByEmail(dto.email().trim().toLowerCase())
-                .orElseThrow(() -> new ResourceNotFoundException("User account not found"));
-
-        // validate account status
-        if (user.getIsActive() == false) {
-            throw new AccessDeniedException(
-                    "Your account is currently inactive. Please contact the administrator."
-            );
-        }
+                .orElseThrow(() -> new UnauthorizedException("Invalid email or password"));
 
         // validate password
         try {
@@ -73,10 +75,17 @@ public class AuthService {
             );
         } catch (BadCredentialsException e) {
             log.warn("Authentication failed: Invalid credentials");
-            throw new BadCredentialsException("Invalid credentials");
+            throw new BadCredentialsException("Invalid email or password");
         } catch (Exception e) {
             log.error("Authentication failed: {}", e.getMessage());
             throw e;
+        }
+
+        // validate account status
+        if (user.getIsActive() == false) {
+            throw new AccessDeniedException(
+                    "Your account is currently inactive. Please contact the administrator."
+            );
         }
 
         SecurityUser securedUser = SecurityUser.from(user);
@@ -185,6 +194,42 @@ public class AuthService {
                 existingUser.getIsActive(),
                 existingUser.getCreatedAt()
         );
+    }
+
+    @Transactional
+    public void forgotPasswordRequest(String email) {
+
+        Optional<User> userOpt = userRepository.findByEmail(email);
+
+        if(userOpt.isEmpty()) {
+            return;
+        }
+
+        User user =  userOpt.get();
+
+        // find all existing tokens if exists
+        List<PasswordResetToken> existingTokens = passwordResetTokenRepository.findAllByUserAndConsumedAtIsNull(user);
+
+        // invalidate all existing
+        for(PasswordResetToken token : existingTokens) {
+            token.setConsumedAt(Instant.now());
+        }
+        passwordResetTokenRepository.saveAll(existingTokens);
+
+        // create new token
+        String token = TokenGenerator.generateToken();
+        String hashedToken = hashToken(token);
+
+        PasswordResetToken newToken = new PasswordResetToken();
+        newToken.setTokenHashed(hashedToken);
+        newToken.setUser(user);
+        newToken.setExpiresAt(Instant.now().plus(15, ChronoUnit.MINUTES));
+
+        PasswordResetToken savedToken = passwordResetTokenRepository.save(newToken);
+
+        // set url
+        String resetUrl = "http://frontend-url/reset-password?token=" + token;
+
     }
 
     private String hashToken(String token) {
