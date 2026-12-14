@@ -151,7 +151,7 @@ public class GlobalExceptionHandler {
 
         return buildError(
                 HttpStatus.BAD_REQUEST,
-                "Missing requried parameter: " + ex.getMessage(),
+                "Missing required parameter: " + ex.getParameterName(),
                 null,
                 request
         );
@@ -169,7 +169,7 @@ public class GlobalExceptionHandler {
 
         return buildError(
                 HttpStatus.BAD_REQUEST,
-                "Parameter: " + ex.getName() + "has an invalid value",
+                "Parameter: " + ex.getName() + " has an invalid value",
                 null,
                 request
         );
@@ -237,7 +237,7 @@ public class GlobalExceptionHandler {
 
         return buildError(
                 HttpStatus.INTERNAL_SERVER_ERROR,
-                "An unexpected error occurred: ",
+                "An unexpected error occurred",
                 null,
                 request
         );

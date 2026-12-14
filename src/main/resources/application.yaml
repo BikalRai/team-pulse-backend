@@ -13,6 +13,21 @@ spring:
   flyway:
     enabled: true
     out-of-order: true
+  mail:
+    host: ${SMTP_HOST}
+    port: ${SMTP_PORT}
+    username: ${SMTP_USERNAME}
+    password: ${SMTP_PASSWORD}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
 
 server:
   shutdown: graceful
@@ -41,3 +56,6 @@ app:
     admin:
       email: ${SYSTEM_ADMIN_EMAIL}
       password: ${SYSTEM_ADMIN_PASSWORD}
+    mail:
+      from: ${MAIL_FROM}
+      from-name: ${MAIL_FROM_NAME}
