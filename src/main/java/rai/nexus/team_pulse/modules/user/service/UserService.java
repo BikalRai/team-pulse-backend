@@ -2,6 +2,7 @@ package rai.nexus.team_pulse.modules.user.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -10,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import rai.nexus.team_pulse.common.config.exception.BadRequestException;
 import rai.nexus.team_pulse.common.config.exception.ResourceNotFoundException;
 import rai.nexus.team_pulse.common.service.user.PasswordGeneratorService;
+import rai.nexus.team_pulse.modules.email.event.UserRegisteredEvent;
 import rai.nexus.team_pulse.modules.user.dto.CreateUserRequestDto;
 import rai.nexus.team_pulse.modules.user.dto.UpdateUserRequestDto;
 import rai.nexus.team_pulse.modules.user.dto.UserResponseDto;
@@ -26,6 +28,7 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final PasswordGeneratorService passwordGeneratorService;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     @Transactional
     public UserResponseDto create(
@@ -55,6 +58,11 @@ public class UserService {
         User savedUser = userRepository.save(user);
 
         log.info("User created successfully");
+
+        applicationEventPublisher.publishEvent(new UserRegisteredEvent(
+                savedUser.getId().toString(),
+                savedUser.getEmail()
+        ));
 
         return responseDto(savedUser);
     }
